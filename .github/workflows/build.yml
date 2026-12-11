@@ -1,0 +1,42 @@
+name: Build APK
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.29.3'
+          channel: stable
+          cache: true
+      - name: Generate Android platform files
+        run: |
+          mkdir -p /tmp/keep
+          cp -r lib /tmp/keep/lib
+          cp pubspec.yaml /tmp/keep/pubspec.yaml
+          flutter create --platforms=android --project-name nur_islam --org com.nurislam .
+          rm -rf lib test
+          cp -r /tmp/keep/lib ./lib
+          cp /tmp/keep/pubspec.yaml ./pubspec.yaml
+      - name: Apply Android settings
+        run: python3 tool/patch_android.py
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos --no-fatal-warnings
+      - name: Build APK
+        run: |
+          DEFS=""
+          if ls native/res/raw/adhan.* >/dev/null 2>&1; then DEFS="--dart-define=ADHAN=true"; fi
+          flutter build apk --release $DEFS
+      - name: Rename APK
+        run: cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/Noor-Islam.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: noor-islam-apk
+          path: build/app/outputs/flutter-apk/Noor-Islam.apk
